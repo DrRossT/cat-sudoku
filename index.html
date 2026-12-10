@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cat Café Sudoku</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: 'Fredoka', sans-serif;
+      background-color: #FDF6EC;
+      color: #4A3525;
+    }
+
+    /* Cozy warm scrollbars if ever needed in modals */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D7C0AE;
+      border-radius: 9999px;
+    }
+
+    /* Sudoku Grid Styling */
+    .sudoku-board {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      grid-template-rows: repeat(9, 1fr);
+      aspect-ratio: 1 / 1;
+      background-color: #6D4C3D;
+      border: 3px solid #6D4C3D;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 8px 20px -4px rgba(109, 76, 61, 0.22);
+    }
+
+    .sudoku-cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #FFFDF9;
+      border-right: 1px solid #E5D4C0;
+      border-bottom: 1px solid #E5D4C0;
+      cursor: pointer;
+      transition: background-color 0.12s ease, transform 0.08s ease;
+    }
+
+    /* 3x3 Thick Box Borders */
+    .sudoku-cell[data-col="2"],
+    .sudoku-cell[data-col="5"] {
+      border-right: 2.5px solid #6D4C3D;
+    }
+    .sudoku-cell[data-row="2"],
+    .sudoku-cell[data-row="5"] {
+      border-bottom: 2.5px solid #6D4C3D;
+    }
+    .sudoku-cell[data-col="8"] {
+      border-right: none;
+    }
+    .sudoku-cell[data-row="8"] {
+      border-bottom: none;
+    }
+
+    /* Cell States */
+    .cell-given {
+      background-color: #F7EDE2;
+    }
+    .cell-peer {
+      background-color: #F3E5D8 !important;
+    }
+    .cell-same-cat {
+      background-color: #FFE5B4 !important;
+    }
+    .cell-selected {
+      background-color: #FFCA7A !important;
+      box-shadow: inset 0 0 0 2px #D97706;
+      z-index: 2;
+    }
+    .cell-conflict {
+      background-color: #FEE2E2 !important;
+      animation: gentleShake 0.35s ease-in-out;
+    }
+    .cell-conflict::after {
+      content: '';
+      position: absolute;
+      inset: 2px;
+      border: 1.5px solid #EF4444;
+      border-radius: 4px;
+      pointer-events: none;
+    }
+
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-3px); }
+      50% { transform: translateX(3px); }
+      75% { transform: translateX(-2px); }
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.5); opacity: 0; }
+      75% { transform: scale(1.1); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .cat-pop {
+      animation: popIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* Floating Paw Confetti */
+    @keyframes floatUp {
+      0% {
+        transform: translateY(100vh) rotate(0deg) scale(0.8);
+        opacity: 1;
+      }
+      100% {
+        transform: translateY(-20vh) rotate(360deg) scale(1.2);
+        opacity: 0;
+      }
+    }
+    .confetti-paw {
+      position: fixed;
+      pointer-events: none;
+      z-index: 60;
+      animation: floatUp linear forwards;
+    }
+
+    /* Button Tactile Feel */
+    .btn-cozy {
+      transition: transform 0.1s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn-cozy:active:not(:disabled) {
+      transform: scale(0.94);
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-between px-3 py-2 sm:py-3 max-w-md mx-auto select-none">
+
+  <!-- TOP HEADER BAR -->
+  <header class="w-full flex items-center justify-between gap-2 pt-0.5">
+    <div class="flex items-center gap-2">
+      <div class="w-9 h-9 rounded-2xl bg-amber-200/80 border-2 border-amber-400 flex items-center justify-center shadow-sm">
+        <span class="text-xl">🐾</span>
+      </div>
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold leading-tight text-[#4A3525] tracking-tight">Cat Café Sudoku</h1>
+        <div class="flex items-center gap-2 text-xs font-medium text-[#8C6D53]">
+          <button id="difficultyBtn" class="bg-[#EFE3D4] hover:bg-[#E5D4C0] px-2 py-0.5 rounded-full flex items-center gap-1 transition">
+            <span id="difficultyLabel">🐱 Cat (Medium)</span>
+            <span class="text-[10px]">▼</span>
+          </button>
+          <span id="mistakeBadge" class="hidden text-rose-600 font-semibold">• Conflict!</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Controls: Timer, Number Hint Toggle, Sound/Settings -->
+    <div class="flex items-center gap-1.5">
+      <!-- Toggle Corner Numbers (1-9) -->
+      <button id="toggleNumbersBtn" title="Toggle 1-9 Corner Numbers"
+        class="btn-cozy h-9 px-2.5 rounded-xl bg-[#EFE3D4] border border-[#D7C0AE] text-[#4A3525] text-xs font-bold flex items-center gap-1 shadow-sm">
+        <span id="numToggleIcon" class="w-4 h-4 rounded bg-amber-500 text-white flex items-center justify-center text-[10px]">1</span>
+        <span class="hidden xs:inline">1-9</span>
+      </button>
+
+      <!-- Timer Pill -->
+      <div class="h-9 px-2.5 rounded-xl bg-[#EFE3D4] border border-[#D7C0AE] flex items-center gap-1 text-xs font-semibold text-[#5C4332] shadow-sm">
+        <span>⏱️</span>
+        <span id="timerDisplay" class="tabular-nums">00:00</span>
+      </div>
+
+      <!-- New Game Trigger -->
+      <button id="newGameModalBtn" title="New Game"
+        class="btn-cozy h-9 w-9 rounded-xl bg-amber-500 hover:bg-amber-600 text-white flex items-center justify-center shadow-sm">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN SUDOKU BOARD CONTAINER -->
+  <main class="w-full flex-1 flex flex-col items-center justify-center min-h-0 my-1">
+    <div id="boardWrapper" class="w-full max-w-[min(94vw,52dvh)] aspect-square flex items-center justify-center">
+      <div id="sudokuBoard" class="sudoku-board w-full h-full" role="grid" aria-label="9 by 9 Cat Sudoku Board">
+        <!-- 81 cells injected via JS -->
+      </div>
+    </div>
+  </main>
+
+  <!-- BOTTOM CONTROLS & 9-CAT PALETTE -->
+  <section class="w-full flex flex-col gap-2 pb-1">
+
+    <!-- Action Bar: Undo, Erase, Notes, Hint, Mistakes Toggle -->
+    <div class="grid grid-cols-5 gap-1.5 w-full">
+      <!-- Undo -->
+      <button id="undoBtn" class="btn-cozy flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl bg-[#F5EBE0] border border-[#DECBB7] text-[#5C4332] shadow-sm disabled:opacity-40">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
+        </svg>
+        <span class="text-[11px] font-semibold leading-none">Undo</span>
+      </button>
+
+      <!-- Erase -->
+      <button id="eraseBtn" class="btn-cozy flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl bg-[#F5EBE0] border border-[#DECBB7] text-[#5C4332] shadow-sm">
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+        </svg>
+        <span class="text-[11px] font-semibold leading-none">Erase</span>
+      </button>
+
+      <!-- Pencil / Notes Mode -->
+      <button id="notesBtn" class="btn-cozy relative flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl bg-[#F5EBE0] border border-[#DECBB7] text-[#5C4332] shadow-sm">
+        <span id="notesStatusDot" class="absolute top-1 right-1.5 text-[9px] font-bold px-1 rounded bg-[#D7C0AE] text-[#4A3525]">OFF</span>
+        <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+        </svg>
+        <span class="text-[11px] font-semibold leading-none">Notes</span>
+      </button>
+
+      <!-- Hint -->
+      <button id="hintBtn" class="btn-cozy relative flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl bg-[#F5EBE0] border border-[#DECBB7] text-[#5C4332] shadow-sm">
+        <span id="hintCountBadge" class="absolute top-1 right-1.5 text-[9px] font-bold px-1 rounded-full bg-amber-500 text-white">3</span>
+        <svg class="w-5 h-5 mb-0.5 text-amber-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+        </svg>
+        <span class="text-[11px] font-semibold leading-none">Hint</span>
+      </button>
+
+      <!-- Error Check Toggle -->
+      <button id="checkToggleBtn" class="btn-cozy relative flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl bg-emerald-100/80 border border-emerald-300 text-emerald-900 shadow-sm">
+        <span id="checkStatusDot" class="absolute top-1 right-1.5 text-[9px] font-bold px-1 rounded bg-emerald-600 text-white">ON</span>
+        <svg class="w-5 h-5 mb-0.5 text-emerald-700" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span class="text-[11px] font-semibold leading-none">Check</span>
+      </button>
+    </div>
+
+    <!-- 9-Cat Thumb Palette (5 top + 4 bottom centered, or responsive 9-grid) -->
+    <div id="catPalette" class="grid grid-cols-5 gap-1.5 w-full bg-[#F3E6D6] p-1.5 rounded-2xl border border-[#DECBB7] shadow-inner">
+      <!-- 9 Cat Buttons injected via JS -->
+    </div>
+  </section>
+
+  <!-- TOAST MESSAGE BOX (Replaces alert) -->
+  <div id="toastBox" class="fixed top-14 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toastText" class="bg-[#4A3525] text-[#FFFDF9] text-xs font-semibold px-4 py-2 rounded-full shadow-lg border border-amber-300/40 whitespace-nowrap">
+      Meow!
+    </div>
+  </div>
+
+  <!-- DIFFICULTY / NEW GAME MODAL -->
+  <div id="difficultyModal" class="fixed inset-0 bg-[#2C1E14]/50 backdrop-blur-xs z-40 hidden flex items-center justify-center p-4">
+    <div class="bg-[#FFFDF9] border-2 border-[#D7C0AE] rounded-3xl w-full max-w-xs p-5 shadow-2xl text-center">
+      <div class="text-3xl mb-1">🐾</div>
+      <h2 class="text-xl font-bold text-[#4A3525]">Choose Difficulty</h2>
+      <p class="text-xs text-[#8C6D53] mb-4">Start a fresh puzzle at the Cat Café</p>
+
+      <div class="flex flex-col gap-2.5 mb-4">
+        <button data-diff="easy" class="diff-choice btn-cozy w-full py-3 px-4 rounded-2xl bg-emerald-100 hover:bg-emerald-200 border-2 border-emerald-300 flex items-center justify-between text-emerald-950 font-bold">
+          <span class="flex items-center gap-2 text-base">🍼 Kitten <span class="text-xs font-normal opacity-80">(Easy)</span></span>
+          <span class="text-xs bg-emerald-600 text-white px-2 py-0.5 rounded-full">43 clues</span>
+        </button>
+
+        <button data-diff="medium" class="diff-choice btn-cozy w-full py-3 px-4 rounded-2xl bg-amber-100 hover:bg-amber-200 border-2 border-amber-300 flex items-center justify-between text-amber-950 font-bold">
+          <span class="flex items-center gap-2 text-base">🐱 Cat <span class="text-xs font-normal opacity-80">(Medium)</span></span>
+          <span class="text-xs bg-amber-600 text-white px-2 py-0.5 rounded-full">35 clues</span>
+        </button>
+
+        <button data-diff="hard" class="diff-choice btn-cozy w-full py-3 px-4 rounded-2xl bg-rose-100 hover:bg-rose-200 border-2 border-rose-300 flex items-center justify-between text-rose-950 font-bold">
+          <span class="flex items-center gap-2 text-base">🐯 Tiger <span class="text-xs font-normal opacity-80">(Hard)</span></span>
+          <span class="text-xs bg-rose-600 text-white px-2 py-0.5 rounded-full">28 clues</span>
+        </button>
+      </div>
+
+      <button id="closeDiffModalBtn" class="text-xs font-semibold text-[#8C6D53] hover:text-[#4A3525] py-1.5 px-4">
+        Cancel
+      </button>
+    </div>
+  </div>
+
+  <!-- CELEBRATORY WIN MODAL -->
+  <div id="winModal" class="fixed inset-0 bg-[#2C1E14]/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-[#FFFDF9] border-4 border-amber-400 rounded-3xl w-full max-w-xs p-6 shadow-2xl text-center relative overflow-hidden">
+      <div class="text-5xl mb-2 animate-bounce">😻</div>
+      <h2 class="text-2xl font-bold text-[#4A3525]">Purr-fect Win!</h2>
+      <p class="text-xs text-[#8C6D53] mt-1 mb-4">Every kitty has found its cozy spot!</p>
+
+      <div class="bg-[#F7EDE2] rounded-2xl p-3 mb-5 border border-[#DECBB7] flex justify-around">
+        <div>
+          <div class="text-[11px] uppercase tracking-wider text-[#8C6D53] font-bold">Difficulty</div>
+          <div id="winDiffText" class="text-base font-bold text-[#4A3525]">Cat</div>
+        </div>
+        <div class="w-px bg-[#DECBB7]"></div>
+        <div>
+          <div class="text-[11px] uppercase tracking-wider text-[#8C6D53] font-bold">Time</div>
+          <div id="winTimeText" class="text-base font-bold text-amber-700 tabular-nums">02:14</div>
+        </div>
+      </div>
+
+      <button id="playAgainBtn" class="btn-cozy w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-base shadow-md flex items-center justify-center gap-2">
+        <span>🐾</span>
+        <span>Play Again</span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 9 Distinct, Adorable, High-Contrast Cat Breeds (IDs 1..9)
+     * Each cat has a unique silhouette/color/markings so players can tell them apart effortlessly.
+     */
+    const CAT_BREEDS = [
+      {
+        id: 1,
+        name: 'Orange Tabby',
+        bg: '#FFEDD5',
+        accent: '#F97316',
+        renderSVG: () => `
+          <svg viewBox="0 0 64 64" class="w-full h-full">
+            <!-- Ears -->
+            <path d="M12 26 L14 8 L28 19 Z" fill="#FB923C" stroke="#9A3412" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M52 26 L50 8 L36 19 Z" fill="#FB923C" stroke="#9A3412" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M15 23 L16 12 L24 19 Z" fill="#FED7AA"/>
+            <path d="M49 23 L48 12 L40 19 Z" fill="#FED7AA"/>
+            <!-- Head -->
+            <ellipse cx="32" cy="36" rx="22" ry="19" fill="#FB923C" stroke="#9A3412" stroke-width="2.5"/>
+            <!-- Tabby Stripes -->
+            <path d="M32 18 L32 25 M27 19 L28 24 M37 19 L36 24" stroke="#9A3412" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M12 35 L18 35 M46 35 L52 35" stroke="#9A3412" stroke-width="2.4" stroke-linecap="round"/>
+            <!-- Eyes & Nose -->
+            <circle cx="24" cy="35" r="3" fill="#431407"/>
+            <circle cx="40" cy="35" r="3" fill="#431407"/>
+            <circle cx="23" cy="34" r="1" fill="#FFF"/>
+            <circle cx="39" cy="34" r="1" fill="#FFF"/>
+            <polygon points="32,41 29,38 35,38" fill="#F43F5E"/>
+            <path d="M27 43 Q32 47 32 41 Q32 47 37 43" fill="none" stroke="#431407" stroke-width="2" stroke-linecap="round"/>
+          </svg>`
+      },
+      {
+        id: 2,
+        name: 'Tuxedo',
+        bg: '#E2E8F0',
+        accent: '#1E293B',
+        renderSVG: () => `
+          <svg viewBox="0 0 64 64" class="w-full h-full">
+            <!-- Ears -->
+            <path d="M12 26 L14 8 L28 19 Z" fill="#1E293B" stroke="#0F172A" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M52 26 L50 8 L36 19 Z" fill="#1E293B" stroke="#0F172A" stroke-width="2.5" stroke-linejoin="round"/>
+            <!-- Head -->
+            <ellipse cx="32" cy="36" rx="22" ry="19" fill="#1E293B" stroke="#0F172A" stroke-width="2.5"/>
+            <!-- White Tuxedo Muzzle -->
+            <path d="M32 30 L21 48 Q32 55 43 48 Z" fill="#FFFFFF"/>
+            <!-- Bright Green Eyes -->
+            <circle cx="23" cy="34" r="3.4" fill="#A3E635"/>
+            <circle cx="41" cy="34" r="3.4" fill="#A3E635"/>
+            <circle cx="23" cy="34" r="1.7" fill="#0F172A"/>
+            <circle cx="41" cy="34" r="1.7" fill="#0F172A"/>
+            <!-- Pink Nose -->
+            <polygon points="32,41 29,38 35,38" fill="#FB7185"/>
+            <path d="M28 44 Q32 47 36 44" fill="none" stroke="#0F172A" stroke-width="2" stroke-linecap="round"/>
+          </svg>`
+      },
+      {
+        id: 3,
+        name: 'Calico',
+        bg: '#FEF3C7',
+        accent: '#D97706',
+        renderSVG: () => `
+          <svg viewBox="0 0 64 64" class="w-full h-full">
+            <!-- Ears: One orange, one dark brown -->
+            <path d="M12 26 L14 8 L28 19 Z" fill="#F59E0B" stroke="#451A03" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M52 26 L50 8 L36 19 Z" fill="#3E2723" stroke="#451A03" stroke-width="2.5" stroke-linejoin="round"/>
+            <!-- White Head Base -->
+            <ellipse cx="32" cy="36" rx="22" ry="19" fill="#FFFBEB" stroke="#451A03" stroke-width="2.5"/>
+            <!-- Calico Patches -->
+            <path d="M12 31 Q22 25 26 37 Q17 42 11 38 Z" fill="#F59E0B"/>
+            <path d="M38 20 Q51 22 52 35 Q41 34 38 20 Z" fill="#3E2723"/>
+            <!-- Eyes & Mouth -->
+            <circle cx="23" cy="35" r="3" fill="#292524"/>
+            <circle cx="41" cy="35" r="3" fill="#292524"/>
+            <circle cx="22" cy="34" r="1" fill="#FFF"/>
+            <circle cx="40" cy="34" r="1" fill="#FFF"/>
+            <polygon points="32,41 29,38 35,38" fill="#F43F5E"/>
+            <path d="M27 43 Q32 47 32 41 Q32 47 37 43" fill="none" stroke="#451A03" stroke-width="2" stroke-linecap="round"/>
+          </svg>`
+      },
+      {
+        id: 4,
+        name: 'Siamese',
+        bg: '#F5EFE6',
+        accent: '#5C4033',
+        renderSVG: () => `
+          <svg viewBox="0 0 64 64" class="w-full h-full">
+            <!-- Chocolate Ears -->
+            <path d="M12 26 L13 7 L28 19 Z" fill="#4E342E" stroke="#2D1B14" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M52 26 L51 7 L36 19 Z" fill="#4E342E" stroke="#2D1B14" stroke-width="2.5" stroke-linejoin="round"/>
+            <!-- Cream Head -->
+            <ellipse cx="32" cy="36" rx="22" ry="19" fill="#F3E5AB" stroke="#4E342E" stroke-width="2.5"/>
+            <!-- Seal-Point Dark Mask -->
+            <ellipse cx="32" cy="38" rx="13" ry="10" fill="#5D4037"/>
+            <!-- Sapphire Blue Eyes -->
+            <circle cx="24" cy="35" r="3.3" fill="#38BDF8"/>
+            <circle cx="40" cy="35" r="3.3" fill="#38BDF8"/>
+            <circle cx="24" cy="35" r="1.5" fill="#0C4A6E"/>
+            <circle cx="40" cy="35" r="1.5" fill="#0C4A6E"/>
+            <polygon points="32,41 29,38 35,38" fill="#2D1B14"/>
+          </svg>`
+      },
+      {
+        id: 5,
+        name: 'White Persian',
+        bg: '#FCE7F3',
+        accent: '#EC4899',
+        renderSVG: () => `
+          <svg viewBox="0 0 64 64" class="w-full h-full">
+            <!-- Fluffy Ears -->
+            <path d="M13 27 L15 10 L28 20 Z" fill="#FFFFFF" stroke="#9D174D" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M51 27 L49 10 L36 20 Z" fill="#FFFFFF" stroke="#9D174D" stroke-width="2.5" stroke-linejoin="round"/>
+            <!-- Fluffy Cloud Head -->
+            <ellipse cx="32" cy="36" rx="23" ry="19" fill="#FFFFFF" stroke="#9D174D" stroke-width="2.5"/>
+            <!-- Pink Bow on Top -->
+            <path d="M32 18 L25 13 L25 23 Z M32 18 L39 13 L39 23 Z" fill="#F472B6" stroke="#9D174D" stroke-width="1.5"/>
+            <circle cx="32" cy="18" r="2.5" fill="#EC4899"/>
+            <!-- Rosy Cheeks & Big Eyes -->
+            <ellipse cx="18" cy="40" rx="3.5" ry="2" fill="#FBCFE8"/>
+            <ellipse cx="46" cy="40" rx="3.5" ry="2" fill="#FBCFE8"/>
+            <circle cx="24" cy="35" r="3.2" fill="#3B82F6"/>
+            <circle cx="40" cy="35" r="3.2" fill="#3B82F6"/>
+            <circle cx="23" cy="34" r="1.1" fill="#FFF"/>
+            <circle cx="39" cy="34" r="1.1" fill="#FFF"/>
+            <polygon points="32,41 29,38 35,38" fill="#F472B6"/>
+          </svg>`
+      },
+      {
+        id: 6,
+        name: 'British Blue',
+        bg: '#E0E7FF',
+        accent: '#4F46E5',
+        renderSVG: () => `
+          <svg viewBox="0 0 64 64" class="w-full h-full">
+            <!-- Neat Ears -->
+            <path d="M13 27 L16 10 L28 20 Z" fill="#64748B" stroke="#334155" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M51 27 L48 10 L36 20 Z" fill="#64748B" stroke="#334155" stroke-width="2.5" stroke-linejoin="round"/>
+            <!-- Chubby Grey Head -->
+            <ellipse cx="32" cy="37" rx="23" ry="19" fill="#78889B" stroke="#334155" stroke-width="2.5"/>
+            <!-- Copper/Amber Eyes -->
+            <circle cx="23" cy="35" r="3.6" fill="#F59E0B"/>
+            <circle cx="41" cy="35" r="3.6" fill="#F59E0B"/>
+            <circle cx="23" cy="35" r="1.7" fill="#1E293B"/>
+            <circle cx="41" cy="35" r="1.7" fill="#1E293B"/>
+            <!-- Chubby Smile -->
+            <polygon points="32,41 29,38 35,38" fill="#334155"/>
+            <path d="M26 44 Q32 48 32 41 Q32 48 38 44" fill="none" stroke="#1E293B" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>`
+      },
+      {
+        id: 7,
+        name: 'Void Black Cat',
+        bg: '#F3E8FF',
+        accent: '#7E22CE',
+        renderSVG: () => `
+          <svg viewBox="0 0 64 64" class="w-full h-full">
+            <!-- Pointy Witchy Ears -->
+            <path d="M12 26 L13 6 L28 19 Z" fill="#18181B" stroke="#09090B" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M52 26 L51 6 L36 19 Z" fill="#18181B" stroke="#09090B" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M15 23 L16 11 L24 19 Z" fill="#A855F7"/>
+            <path d="M49 23 L48 11 L40 19 Z" fill="#A855F7"/>
+            <!-- Jet Black Head -->
+            <ellipse cx="32" cy="36" rx="22" ry="19" fill="#18181B" stroke="#09090B" stroke-width="2.5"/>
+            <!-- Glowing Gold Moon Eyes -->
+            <circle cx="23" cy="35" r="4" fill="#FACC15"/>
+            <circle cx="41" cy="35" r="4" fill="#FACC15"/>
+            <ellipse cx="23" cy="35" rx="1.4" ry="3.2" fill="#09090B"/>
+            <ellipse cx="41" cy="35" rx="1.4" ry="3.2" fill="#09090B"/>
+            <!-- Little Fang Smile -->
+            <path d="M28 44 Q32 47 36 44" fill="none" stroke="#E4E4E7" stroke-width="1.8" stroke-linecap="round"/>
+            <polygon points="29,44 30,47 31,44" fill="#FFFFFF"/>
+          </svg>`
+      },
+      {
+        id: 8,
+        name: 'Mint Matcha Cat',
+        bg: '#DCFCE7',
+        accent: '#15803D',
+        renderSVG: () => `
+          <svg viewBox="0 0 64 64" class="w-full h-full">
+            <!-- Ears -->
+            <path d="M12 26 L14 8 L28 19 Z" fill="#86EFAC" stroke="#166534" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M52 26 L50 8 L36 19 Z" fill="#86EFAC" stroke="#166534" stroke-width="2.5" stroke-linejoin="round"/>
+            <!-- Pastel Mint Head -->
+            <ellipse cx="32" cy="36" rx="22" ry="19" fill="#BBF7D0" stroke="#166534" stroke-width="2.5"/>
+            <!-- Leaf Sprout on Head -->
+            <path d="M32 17 Q32 9 40 10 Q38 17 32 17 Z" fill="#22C55E" stroke="#166534" stroke-width="1.8"/>
+            <!-- Happy Arc Eyes -->
+            <path d="M20 35 Q24 30 28 35" fill="none" stroke="#14532D" stroke-width="2.8" stroke-linecap="round"/>
+            <path d="M36 35 Q40 30 44 35" fill="none" stroke="#14532D" stroke-width="2.8" stroke-linecap="round"/>
+            <polygon points="32,41 29,38 35,38" fill="#16A34A"/>
+            <path d="M28 43 Q32 47 36 43" fill="none" stroke="#14532D" stroke-width="2" stroke-linecap="round"/>
+          </svg>`
+      },
+      {
+        id: 9,
+        name: 'Berry Ragdoll',
+        bg: '#FFE4E6',
+        accent: '#E11D48',
+        renderSVG: () => `
+          <svg viewBox="0 0 64 64" class="w-full h-full">
+            <!-- Ears -->
+            <path d="M12 26 L14 8 L28 19 Z" fill="#FDA4AF" stroke="#881337" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M52 26 L50 8 L36 19 Z" fill="#FDA4AF" stroke="#881337" stroke-width="2.5" stroke-linejoin="round"/>
+            <!-- Berry Cream Head -->
+            <ellipse cx="32" cy="36" rx="22" ry="19" fill="#FFE4E6" stroke="#881337" stroke-width="2.5"/>
+            <!-- Heart Forehead Mark -->
+            <path d="M32 27 C29 23 25 25 28 29 L32 32 L36 29 C39 25 35 23 32 27 Z" fill="#F43F5E"/>
+            <!-- Eyes & Nose -->
+            <circle cx="23" cy="36" r="3.1" fill="#881337"/>
+            <circle cx="41" cy="36" r="3.1" fill="#881337"/>
+            <circle cx="22" cy="35" r="1.1" fill="#FFF"/>
+            <circle cx="40" cy="35" r="1.1" fill="#FFF"/>
+            <polygon points="32,42 29,39 35,39" fill="#E11D48"/>
+            <path d="M28 44 Q32 47 36 44" fill="none" stroke="#881337" stroke-width="2" stroke-linecap="round"/>
+          </svg>`
+      }
+    ];
+
+    /**
+     * SUDOKU ENGINE: Valid, Uniquely Solvable 9x9 Puzzle Generator & Solver
+     */
+    class SudokuEngine {
+      static createEmptyGrid() {
+        return Array.from({ length: 9 }, () => Array(9).fill(0));
+      }
+
+      static isValidPlacement(grid, row, col, num) {
+        // Check row and column
+        for (let i = 0; i < 9; i++) {
+          if (grid[row][i] === num) return false;
+          if (grid[i][col] === num) return false;
+        }
+        // Check 3x3 box
+        const boxRow = Math.floor(row / 3) * 3;
+        const boxCol = Math.floor(col / 3) * 3;
+        for (let r = boxRow; r < boxRow + 3; r++) {
+          for (let c = boxCol; c < boxCol + 3; c++) {
+            if (grid[r][c] === num) return false;
+          }
+        }
+        return true;
+      }
+
+      static shuffle(arr) {
+        const copy = [...arr];
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+
+      // Generate a complete valid 9x9 solution
+      static generateSolvedGrid() {
+        const grid = this.createEmptyGrid();
+
+        const fill = (cellIdx) => {
+          if (cellIdx === 81) return true;
+          const row = Math.floor(cellIdx / 9);
+          const col = cellIdx % 9;
+          const nums = this.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
+          for (const num of nums) {
+            if (this.isValidPlacement(grid, row, col, num)) {
+              grid[row][col] = num;
+              if (fill(cellIdx + 1)) return true;
+              grid[row][col] = 0;
+            }
+          }
+          return false;
+        };
+
+        fill(0);
+        return grid;
+      }
+
+      // Count solutions up to limit (used to verify unique solvability)
+      static countSolutions(grid, limit = 2) {
+        let count = 0;
+
+        const solve = () => {
+          if (count >= limit) return;
+
+          // Find empty cell with Minimum Remaining Values (MRV) for speed
+          let bestRow = -1;
+          let bestCol = -1;
+          let minCandidates = 10;
+          let bestNums = [];
+
+          for (let r = 0; r < 9; r++) {
+            for (let c = 0; c < 9; c++) {
+              if (grid[r][c] === 0) {
+                const candidates = [];
+                for (let n = 1; n <= 9; n++) {
+                  if (this.isValidPlacement(grid, r, c, n)) candidates.push(n);
+                }
+                if (candidates.length === 0) return; // Dead end
+                if (candidates.length < minCandidates) {
+                  minCandidates = candidates.length;
+                  bestRow = r;
+                  bestCol = c;
+                  bestNums = candidates;
+                }
+              }
+            }
+          }
+
+          if (bestRow === -1) {
+            count++;
+            return;
+          }
+
+          for (const num of bestNums) {
+            grid[bestRow][bestCol] = num;
+            solve();
+            grid[bestRow][bestCol] = 0;
+            if (count >= limit) return;
+          }
+        };
+
+        solve();
+        return count;
+      }
+
+      // Dig holes while preserving a unique solution
+      static generatePuzzle(difficulty = 'medium') {
+        const targetClues = difficulty === 'easy' ? 43 : difficulty === 'hard' ? 28 : 35;
+        const solution = this.generateSolvedGrid();
+        const puzzle = solution.map(row => [...row]);
+
+        const positions = this.shuffle(
+          Array.from({ length: 81 }, (_, idx) => [Math.floor(idx / 9), idx % 9])
+        );
+
+        let cluesRemaining = 81;
+
+        for (const [r, c] of positions) {
+          if (cluesRemaining <= targetClues) break;
+          const backup = puzzle[r][c];
+          puzzle[r][c] = 0;
+
+          const copyForCheck = puzzle.map(row => [...row]);
+          if (this.countSolutions(copyForCheck, 2) !== 1) {
+            // Restore if removing creates multiple solutions
+            puzzle[r][c] = backup;
+          } else {
+            cluesRemaining--;
+          }
+        }
+
+        return { puzzle, solution };
+      }
+    }
+
+    /**
+     * GAME STATE & CONTROLLER
+     */
+    const state = {
+      difficulty: 'medium',
+      solution: [],
+      initial: [],
+      board: [],
+      notes: [], // 9x9 array of Sets
+      selected: null, // { row, col }
+      notesMode: false,
+      showNumbers: true,
+      checkErrors: true,
+      hintsLeft: 3,
+      history: [],
+      secondsElapsed: 0,
+      timerInterval: null,
+      isWon: false
+    };
+
+    // DOM References
+    const boardEl = document.getElementById('sudokuBoard');
+    const paletteEl = document.getElementById('catPalette');
+    const timerDisplayEl = document.getElementById('timerDisplay');
+    const difficultyLabelEl = document.getElementById('difficultyLabel');
+    const mistakeBadgeEl = document.getElementById('mistakeBadge');
+    const undoBtn = document.getElementById('undoBtn');
+    const eraseBtn = document.getElementById('eraseBtn');
+    const notesBtn = document.getElementById('notesBtn');
+    const notesStatusDot = document.getElementById('notesStatusDot');
+    const hintBtn = document.getElementById('hintBtn');
+    const hintCountBadge = document.getElementById('hintCountBadge');
+    const checkToggleBtn = document.getElementById('checkToggleBtn');
+    const checkStatusDot = document.getElementById('checkStatusDot');
+    const toggleNumbersBtn = document.getElementById('toggleNumbersBtn');
+    const numToggleIcon = document.getElementById('numToggleIcon');
+    const difficultyModal = document.getElementById('difficultyModal');
+    const winModal = document.getElementById('winModal');
+    const toastBox = document.getElementById('toastBox');
+    const toastText = document.getElementById('toastText');
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      toastText.textContent = msg;
+      toastBox.classList.remove('opacity-0');
+      toastBox.classList.add('opacity-100');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toastBox.classList.remove('opacity-100');
+        toastBox.classList.add('opacity-0');
+      }, 1800);
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60).toString().padStart(2, '0');
+      const s = (sec % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function startTimer() {
+      clearInterval(state.timerInterval);
+      state.timerInterval = setInterval(() => {
+        if (!state.isWon) {
+          state.secondsElapsed++;
+          timerDisplayEl.textContent = formatTime(state.secondsElapsed);
+        }
+      }, 1000);
+    }
+
+    function initNewGame(diff = state.difficulty) {
+      state.difficulty = diff;
+      const diffNames = {
+        easy: '🍼 Kitten (Easy)',
+        medium: '🐱 Cat (Medium)',
+        hard: '🐯 Tiger (Hard)'
+      };
+      difficultyLabelEl.textContent = diffNames[diff];
+
+      const { puzzle, solution } = SudokuEngine.generatePuzzle(diff);
+      state.solution = solution;
+      state.initial = puzzle.map(r => [...r]);
+      state.board = puzzle.map(r => [...r]);
+      state.notes = Array.from({ length: 9 }, () =>
+        Array.from({ length: 9 }, () => new Set())
+      );
+      state.history = [];
+      state.hintsLeft = 3;
+      state.secondsElapsed = 0;
+      state.isWon = false;
+      timerDisplayEl.textContent = '00:00';
+
+      // Auto-select first empty cell for quick play
+      state.selected = null;
+      outer: for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          if (state.board[r][c] === 0) {
+            state.selected = { row: r, col: c };
+            break outer;
+          }
+        }
+      }
+
+      winModal.classList.add('hidden');
+      difficultyModal.classList.add('hidden');
+      startTimer();
+      renderAll();
+    }
+
+    function pushHistory() {
+      state.history.push({
+        board: state.board.map(r => [...r]),
+        notes: state.notes.map(r => r.map(set => new Set(set)))
+      });
+      if (state.history.length > 50) state.history.shift();
+    }
+
+    function hasConflict(row, col, val) {
+      if (!val) return false;
+      for (let i = 0; i < 9; i++) {
+        if (i !== col && state.board[row][i] === val) return true;
+        if (i !== row && state.board[i][col] === val) return true;
+      }
+      const br = Math.floor(row / 3) * 3;
+      const bc = Math.floor(col / 3) * 3;
+      for (let r = br; r < br + 3; r++) {
+        for (let c = bc; c < bc + 3; c++) {
+          if ((r !== row || c !== col) && state.board[r][c] === val) return true;
+        }
+      }
+      return false;
+    }
+
+    // Remove matching note from row, col, and 3x3 box when a cat is placed
+    function clearPeerNotes(row, col, val) {
+      for (let i = 0; i < 9; i++) {
+        state.notes[row][i].delete(val);
+        state.notes[i][col].delete(val);
+      }
+      const br = Math.floor(row / 3) * 3;
+      const bc = Math.floor(col / 3) * 3;
+      for (let r = br; r < br + 3; r++) {
+        for (let c = bc; c < bc + 3; c++) {
+          state.notes[r][c].delete(val);
+        }
+      }
+    }
+
+    function handleCatInput(catId) {
+      if (state.isWon || !state.selected) {
+        if (!state.selected) showToast('Tap a cell on the board first! 🐾');
+        return;
+      }
+      const { row, col } = state.selected;
+      if (state.initial[row][col] !== 0) {
+        showToast('That kitty is already settled in! 🏠');
+        return;
+      }
+
+      pushHistory();
+
+      if (state.notesMode) {
+        // If cell currently has a main cat, clear it to take notes
+        if (state.board[row][col] !== 0) {
+          state.board[row][col] = 0;
+        }
+        if (state.notes[row][col].has(catId)) {
+          state.notes[row][col].delete(catId);
+        } else {
+          state.notes[row][col].add(catId);
+        }
+      } else {
+        // Toggle off if tapping the same cat again
+        if (state.board[row][col] === catId) {
+          state.board[row][col] = 0;
+        } else {
+          state.board[row][col] = catId;
+          state.notes[row][col].clear();
+          clearPeerNotes(row, col, catId);
+        }
+      }
+
+      renderAll();
+      checkWinCondition();
+    }
+
+    function handleErase() {
+      if (state.isWon || !state.selected) return;
+      const { row, col } = state.selected;
+      if (state.initial[row][col] !== 0) {
+        showToast('Cannot erase starter kitties! 🐾');
+        return;
+      }
+      if (state.board[row][col] === 0 && state.notes[row][col].size === 0) return;
+
+      pushHistory();
+      state.board[row][col] = 0;
+      state.notes[row][col].clear();
+      renderAll();
+    }
+
+    function handleUndo() {
+      if (state.isWon || state.history.length === 0) return;
+      const prev = state.history.pop();
+      state.board = prev.board;
+      state.notes = prev.notes;
+      renderAll();
+    }
+
+    function handleHint() {
+      if (state.isWon) return;
+      if (state.hintsLeft <= 0) {
+        showToast('No hints left for this puzzle! 😿');
+        return;
+      }
+
+      // Prefer currently selected cell if empty or incorrect; otherwise pick first empty/incorrect cell
+      let target = null;
+      if (state.selected) {
+        const { row, col } = state.selected;
+        if (state.board[row][col] !== state.solution[row][col]) {
+          target = { row, col };
+        }
+      }
+
+      if (!target) {
+        const candidates = [];
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            if (state.board[r][c] !== state.solution[r][c]) {
+              candidates.push({ row: r, col: c });
+            }
+          }
+        }
+        if (candidates.length === 0) return;
+        target = candidates[Math.floor(Math.random() * candidates.length)];
+      }
+
+      pushHistory();
+      const correctCat = state.solution[target.row][target.col];
+      state.board[target.row][target.col] = correctCat;
+      state.notes[target.row][target.col].clear();
+      clearPeerNotes(target.row, target.col, correctCat);
+      state.selected = { row: target.row, col: target.col };
+      state.hintsLeft--;
+
+      const breed = CAT_BREEDS[correctCat - 1];
+      showToast(`Hint: Placed ${breed.name}! 💡`);
+      renderAll();
+      checkWinCondition();
+    }
+
+    function checkWinCondition() {
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          if (state.board[r][c] !== state.solution[r][c]) {
+            return false;
+          }
+        }
+      }
+
+      state.isWon = true;
+      clearInterval(state.timerInterval);
+
+      const diffNames = { easy: 'Kitten (Easy)', medium: 'Cat (Medium)', hard: 'Tiger (Hard)' };
+      document.getElementById('winDiffText').textContent = diffNames[state.difficulty];
+      document.getElementById('winTimeText').textContent = formatTime(state.secondsElapsed);
+
+      launchPawConfetti();
+      setTimeout(() => {
+        winModal.classList.remove('hidden');
+      }, 350);
+      return true;
+    }
+
+    function launchPawConfetti() {
+      const icons = ['🐾', '🐱', '😻', '🧶', '🐟', '💛'];
+      for (let i = 0; i < 28; i++) {
+        const el = document.createElement('div');
+        el.className = 'confetti-paw text-2xl';
+        el.textContent = icons[i % icons.length];
+        el.style.left = `${Math.random() * 94}vw`;
+        el.style.animationDuration = `${2.2 + Math.random() * 1.8}s`;
+        el.style.animationDelay = `${Math.random() * 0.6}s`;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 4600);
+      }
+    }
+
+    /**
+     * RENDERING FUNCTIONS
+     */
+    function buildBoardDOM() {
+      boardEl.innerHTML = '';
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          const cell = document.createElement('div');
+          cell.className = 'sudoku-cell';
+          cell.dataset.row = r;
+          cell.dataset.col = c;
+          cell.setAttribute('role', 'gridcell');
+          cell.addEventListener('click', () => {
+            state.selected = { row: r, col: c };
+            renderBoard();
+          });
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    function renderBoard() {
+      const cells = boardEl.children;
+      const sel = state.selected;
+      const selectedVal = sel ? state.board[sel.row][sel.col] : 0;
+      let anyConflict = false;
+
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          const idx = r * 9 + c;
+          const cell = cells[idx];
+          const val = state.board[r][c];
+          const isGiven = state.initial[r][c] !== 0;
+
+          // Reset classes
+          cell.className = 'sudoku-cell';
+          if (isGiven) cell.classList.add('cell-given');
+
+          // Highlighting peers & matching cats
+          if (sel) {
+            const isSelected = sel.row === r && sel.col === c;
+            const sameBox =
+              Math.floor(sel.row / 3) === Math.floor(r / 3) &&
+              Math.floor(sel.col / 3) === Math.floor(c / 3);
+            const isPeer = sel.row === r || sel.col === c || sameBox;
+
+            if (isSelected) {
+              cell.classList.add('cell-selected');
+            } else if (selectedVal !== 0 && val === selectedVal) {
+              cell.classList.add('cell-same-cat');
+            } else if (isPeer) {
+              cell.classList.add('cell-peer');
+            }
+          }
+
+          // Conflict check
+          if (state.checkErrors && val !== 0 && hasConflict(r, c, val)) {
+            cell.classList.add('cell-conflict');
+            anyConflict = true;
+          }
+
+          // Render cell inner content
+          if (val !== 0) {
+            const breed = CAT_BREEDS[val - 1];
+            const numBadge = state.showNumbers
+              ? `<span class="absolute top-[1px] right-[2px] text-[9px] sm:text-[10px] font-extrabold leading-none px-0.5 rounded bg-white/85 text-[#4A3525] shadow-2xs pointer-events-none">${val}</span>`
+              : '';
+            const givenDot = isGiven
+              ? `<span class="absolute bottom-[2px] left-[2px] w-1.5 h-1.5 rounded-full bg-[#8C6D53]/60 pointer-events-none"></span>`
+              : '';
+
+            cell.innerHTML = `
+              <div class="w-[82%] h-[82%] flex items-center justify-center pointer-events-none ${!isGiven ? 'cat-pop' : ''}">
+                ${breed.renderSVG()}
+              </div>
+              ${numBadge}
+              ${givenDot}
+            `;
+          } else if (state.notes[r][c].size > 0) {
+            // Render 3x3 mini-grid for pencil notes
+            let notesHTML = '<div class="grid grid-cols-3 grid-rows-3 w-full h-full p-[1.5px] pointer-events-none">';
+            for (let n = 1; n <= 9; n++) {
+              if (state.notes[r][c].has(n)) {
+                if (state.showNumbers) {
+                  notesHTML += `<div class="flex items-center justify-center text-[8px] sm:text-[9px] font-bold text-[#6D4C3D] leading-none">${n}</div>`;
+                } else {
+                  const miniCat = CAT_BREEDS[n - 1];
+                  notesHTML += `<div class="w-full h-full flex items-center justify-center p-[0.5px]">${miniCat.renderSVG()}</div>`;
+                }
+              } else {
+                notesHTML += `<div></div>`;
+              }
+            }
+            notesHTML += '</div>';
+            cell.innerHTML = notesHTML;
+          } else {
+            cell.innerHTML = '';
+          }
+        }
+      }
+
+      mistakeBadgeEl.classList.toggle('hidden', !anyConflict);
+    }
+
+    function renderPalette() {
+      // Count how many of each cat are currently placed on the board
+      const counts = Array(10).fill(0);
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          const v = state.board[r][c];
+          if (v >= 1 && v <= 9) counts[v]++;
+        }
+      }
+
+      paletteEl.innerHTML = '';
+
+      CAT_BREEDS.forEach((cat) => {
+        const remaining = Math.max(0, 9 - counts[cat.id]);
+        const isComplete = counts[cat.id] === 9;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.disabled = isComplete && !state.notesMode;
+        btn.className = `btn-cozy relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl border transition shadow-xs ${
+          isComplete
+            ? 'bg-[#E5D4C0]/50 border-[#D7C0AE] opacity-40 cursor-not-allowed'
+            : 'bg-[#FFFDF9] hover:bg-amber-50 border-[#D7C0AE]'
+        }`;
+
+        btn.innerHTML = `
+          ${
+            state.showNumbers
+              ? `<span class="absolute top-1 left-1.5 text-[10px] font-extrabold text-[#6D4C3D] leading-none">${cat.id}</span>`
+              : ''
+          }
+          <span class="absolute top-1 right-1 text-[9px] font-bold px-1 rounded-full leading-tight ${
+            isComplete ? 'bg-emerald-600 text-white' : 'bg-[#EFE3D4] text-[#5C4332]'
+          }">${isComplete ? '✓' : remaining}</span>
+          <div class="w-8 h-8 sm:w-9 sm:h-9 mt-1 pointer-events-none">
+            ${cat.renderSVG()}
+          </div>
+          <span class="text-[9px] font-semibold text-[#5C4332] truncate max-w-full leading-tight mt-0.5">${cat.name.split(' ')[0]}</span>
+        `;
+
+        btn.addEventListener('click', () => handleCatInput(cat.id));
+        paletteEl.appendChild(btn);
+      });
+
+      // Add a 10th quick-toggle tile inside the 5x2 palette grid for instant Notes or Number toggle comfort
+      const quickNotesTile = document.createElement('button');
+      quickNotesTile.type = 'button';
+      quickNotesTile.className = `btn-cozy flex flex-col items-center justify-center py-1.5 px-1 rounded-xl border transition shadow-xs ${
+        state.notesMode
+          ? 'bg-amber-500 border-amber-600 text-white'
+          : 'bg-[#E8D8C8] hover:bg-[#DECBB7] border-[#CBB39B] text-[#4A3525]'
+      }`;
+      quickNotesTile.innerHTML = `
+        <span class="text-base leading-none mt-1">✏️</span>
+        <span class="text-[10px] font-bold leading-tight mt-1">${state.notesMode ? 'Notes ON' : 'Notes'}</span>
+      `;
+      quickNotesTile.addEventListener('click', toggleNotesMode);
+      paletteEl.appendChild(quickNotesTile);
+    }
+
+    function renderControls() {
+      undoBtn.disabled = state.history.length === 0;
+      hintCountBadge.textContent = state.hintsLeft;
+      hintBtn.disabled = state.hintsLeft <= 0;
+      if (state.hintsLeft <= 0) hintBtn.classList.add('opacity-50');
+      else hintBtn.classList.remove('opacity-50');
+
+      // Notes button styling
+      if (state.notesMode) {
+        notesBtn.classList.remove('bg-[#F5EBE0]', 'border-[#DECBB7]', 'text-[#5C4332]');
+        notesBtn.classList.add('bg-amber-200', 'border-amber-500', 'text-amber-950');
+        notesStatusDot.textContent = 'ON';
+        notesStatusDot.className = 'absolute top-1 right-1.5 text-[9px] font-bold px-1 rounded bg-amber-600 text-white';
+      } else {
+        notesBtn.classList.add('bg-[#F5EBE0]', 'border-[#DECBB7]', 'text-[#5C4332]');
+        notesBtn.classList.remove('bg-amber-200', 'border-amber-500', 'text-amber-950');
+        notesStatusDot.textContent = 'OFF';
+        notesStatusDot.className = 'absolute top-1 right-1.5 text-[9px] font-bold px-1 rounded bg-[#D7C0AE] text-[#4A3525]';
+      }
+
+      // Check toggle styling
+      if (state.checkErrors) {
+        checkToggleBtn.className = 'btn-cozy relative flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl bg-emerald-100/90 border border-emerald-400 text-emerald-950 shadow-sm';
+        checkStatusDot.textContent = 'ON';
+        checkStatusDot.className = 'absolute top-1 right-1.5 text-[9px] font-bold px-1 rounded bg-emerald-600 text-white';
+      } else {
+        checkToggleBtn.className = 'btn-cozy relative flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl bg-[#F5EBE0] border border-[#DECBB7] text-[#5C4332] shadow-sm';
+        checkStatusDot.textContent = 'OFF';
+        checkStatusDot.className = 'absolute top-1 right-1.5 text-[9px] font-bold px-1 rounded bg-[#D7C0AE] text-[#4A3525]';
+      }
+
+      // Number badge toggle styling
+      if (state.showNumbers) {
+        numToggleIcon.className = 'w-4 h-4 rounded bg-amber-500 text-white flex items-center justify-center text-[10px]';
+      } else {
+        numToggleIcon.className = 'w-4 h-4 rounded bg-[#CBB39B] text-white flex items-center justify-center text-[10px] opacity-60';
+      }
+    }
+
+    function renderAll() {
+      renderBoard();
+      renderPalette();
+      renderControls();
+    }
+
+    function toggleNotesMode() {
+      state.notesMode = !state.notesMode;
+      renderAll();
+    }
+
+    /**
+     * EVENT LISTENERS
+     */
+    undoBtn.addEventListener('click', handleUndo);
+    eraseBtn.addEventListener('click', handleErase);
+    notesBtn.addEventListener('click', toggleNotesMode);
+    hintBtn.addEventListener('click', handleHint);
+
+    checkToggleBtn.addEventListener('click', () => {
+      state.checkErrors = !state.checkErrors;
+      showToast(state.checkErrors ? 'Conflict check ON ✅' : 'Conflict check OFF 🙈');
+      renderAll();
+    });
+
+    toggleNumbersBtn.addEventListener('click', () => {
+      state.showNumbers = !state.showNumbers;
+      showToast(state.showNumbers ? 'Corner numbers 1-9 shown 🔢' : 'Pure Cat visual mode 🐱');
+      renderAll();
+    });
+
+    document.getElementById('difficultyBtn').addEventListener('click', () => {
+      difficultyModal.classList.remove('hidden');
+    });
+
+    document.getElementById('newGameModalBtn').addEventListener('click', () => {
+      difficultyModal.classList.remove('hidden');
+    });
+
+    document.getElementById('closeDiffModalBtn').addEventListener('click', () => {
+      difficultyModal.classList.add('hidden');
+    });
+
+    document.querySelectorAll('.diff-choice').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const chosenDiff = btn.dataset.diff;
+        initNewGame(chosenDiff);
+      });
+    });
+
+    document.getElementById('playAgainBtn').addEventListener('click', () => {
+      initNewGame(state.difficulty);
+    });
+
+    // Keyboard support for desktop/tablet users
+    document.addEventListener('keydown', (e) => {
+      if (!difficultyModal.classList.contains('hidden') || !winModal.classList.contains('hidden')) return;
+
+      if (e.key >= '1' && e.key <= '9') {
+        handleCatInput(parseInt(e.key, 10));
+      } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+        handleErase();
+      } else if (e.key.toLowerCase() === 'n') {
+        toggleNotesMode();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        handleUndo();
+      } else if (state.selected) {
+        let { row, col } = state.selected;
+        if (e.key === 'ArrowUp') row = (row + 8) % 9;
+        else if (e.key === 'ArrowDown') row = (row + 1) % 9;
+        else if (e.key === 'ArrowLeft') col = (col + 8) % 9;
+        else if (e.key === 'ArrowRight') col = (col + 1) % 9;
+        else return;
+        e.preventDefault();
+        state.selected = { row, col };
+        renderBoard();
+      }
+    });
+
+    // Initialize game on load
+    window.addEventListener('DOMContentLoaded', () => {
+      buildBoardDOM();
+      initNewGame('medium');
+    });
+  </script>
+</body>
+</html>
